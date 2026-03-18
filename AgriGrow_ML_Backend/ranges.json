@@ -1,0 +1,112 @@
+{
+  "Field_Boundaries": {
+    "min": 1.0,
+    "max": 3.0,
+    "mean": 2.6
+  },
+  "Elevation_Data": {
+    "min": 10.0,
+    "max": 100.0,
+    "mean": 54.95
+  },
+  "Canopy_Coverage": {
+    "min": 0.0,
+    "max": 582.46,
+    "mean": 49.94
+  },
+  "NDVI": {
+    "min": -0.17,
+    "max": 1.16,
+    "mean": 0.5
+  },
+  "SAVI": {
+    "min": -0.09,
+    "max": 0.98,
+    "mean": 0.4
+  },
+  "Chlorophyll_Content": {
+    "min": 0.0,
+    "max": 7.84,
+    "mean": 1.0
+  },
+  "Leaf_Area_Index": {
+    "min": 0.0,
+    "max": 5.71,
+    "mean": 1.71
+  },
+  "Crop_Stress_Indicator": {
+    "min": 0.0,
+    "max": 99.0,
+    "mean": 49.49
+  },
+  "Temperature": {
+    "min": 2.68,
+    "max": 46.78,
+    "mean": 24.99
+  },
+  "Humidity": {
+    "min": 30.0,
+    "max": 90.0,
+    "mean": 60.03
+  },
+  "Rainfall": {
+    "min": 0.0,
+    "max": 299.94,
+    "mean": 20.0
+  },
+  "Wind_Speed": {
+    "min": 0.0,
+    "max": 15.1,
+    "mean": 2.0
+  },
+  "Soil_Moisture": {
+    "min": 5.0,
+    "max": 35.0,
+    "mean": 20.04
+  },
+  "Soil_pH": {
+    "min": 4.27,
+    "max": 8.63,
+    "mean": 6.5
+  },
+  "Organic_Matter": {
+    "min": 0.0,
+    "max": 27.13,
+    "mean": 1.99
+  },
+  "Pest_Hotspots": {
+    "min": 0.0,
+    "max": 1.0,
+    "mean": 0.15
+  },
+  "Weed_Coverage": {
+    "min": 0.0,
+    "max": 9.34,
+    "mean": 2.86
+  },
+  "Pest_Damage": {
+    "min": 0.0,
+    "max": 99.0,
+    "mean": 49.47
+  },
+  "Crop_Growth_Stage": {
+    "min": 1.0,
+    "max": 4.0,
+    "mean": 2.5
+  },
+  "Expected_Yield": {
+    "min": -468.65,
+    "max": 6684.32,
+    "mean": 3003.46
+  },
+  "Water_Flow": {
+    "min": 0.0,
+    "max": 50.0,
+    "mean": 25.03
+  },
+  "Drainage_Features": {
+    "min": 0.0,
+    "max": 1.0,
+    "mean": 0.2
+  }
+}

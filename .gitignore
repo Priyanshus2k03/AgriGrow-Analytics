@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+.env
+*.pkl
+*.h5
+*.pt
+*.pth
+
+# Data files (too large for git)
+AgriGrow_ML_Backend/data/raw/
+AgriGrow_ML_Backend/models/final/
+AgriGrow_ML_Backend/artifacts/
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Misc
+*.zip
+*.log
