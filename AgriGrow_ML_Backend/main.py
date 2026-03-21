@@ -18,11 +18,15 @@ from tensorflow.keras.preprocessing.image import img_to_array
 # --- NEW GENAI IMPORTS (MODERN SDK) ---
 from google import genai
 from google.genai import types
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv()
 
 # ==========================================
-# 🛑 PASTE YOUR DEFAULT GEMINI API KEY HERE
+# 🛑 SET YOUR GEMINI API KEY IN .env FILE
 # ==========================================
-GEMINI_API_KEY = "AIzaSyCLH4tsmsPD3olMqm7sOlL0Yg6tgjX0jUs" 
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "AIzaSyCLH4tsmsPD3olMqm7sOlL0Yg6tgjX0jUs")
 
 # --- Define the Strict AI Persona (Guardrails) ---
 AGRIGROW_SYSTEM_INSTRUCTION = """
@@ -249,22 +253,21 @@ async def detect_disease(file: UploadFile = File(...)):
 # 9. UPGRADED: Domain-Restricted GenAI Agent Endpoint (Modern SDK)
 @app.post("/api/chat")
 async def chat_with_agrigrow(data: ChatRequest):
-    if not GEMINI_API_KEY or GEMINI_API_KEY == "YOUR_GEMINI_API_KEY_HERE":
-        raise HTTPException(status_code=500, detail="Gemini API Key is missing. Add it to main.py")
+    if not GEMINI_API_KEY:
+        raise HTTPException(status_code=500, detail="Gemini API Key is missing. Add it to your .env file.")
         
     try:
         # THE FIX: Force the SDK to use the stable 'v1' API, bypassing the v1beta 404 error!
         client = genai.Client(
             api_key=GEMINI_API_KEY,
-            http_options={'api_version': 'v1'} 
+            http_options={'api_version': 'v1'}
         )
         
         # Send the user's prompt to the constrained Agent using the free 1.5 model
         response = client.models.generate_content(
-            model='gemini-flash-latest',
+            model='gemini-1.5-flash',
             contents=data.prompt,
             config=types.GenerateContentConfig(
-                system_instruction=AGRIGROW_SYSTEM_INSTRUCTION,
                 temperature=0.3,
                 top_p=0.95,
                 max_output_tokens=500,
