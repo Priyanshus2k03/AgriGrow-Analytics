@@ -1,21 +1,23 @@
 import { useState } from 'react'
 
 const DEFAULT_VALUES = {
-    Soil_pH: 6.5,
-    Soil_Moisture: 20.0,
-    Organic_Matter: 2.0,
+    N: 50.0,
+    P: 50.0,
+    K: 50.0,
     Temperature: 25.0,
     Humidity: 60.0,
-    Rainfall: 20.0,
+    Soil_pH: 6.5,
+    Rainfall: 100.0,
 }
 
 const FIELDS = [
-    { key: 'Soil_pH', label: 'Soil pH', type: 'slider', min: 0, max: 14, step: 0.1, unit: '' },
-    { key: 'Soil_Moisture', label: 'Soil Moisture', type: 'slider', min: 0, max: 50, step: 0.5, unit: ' %' },
-    { key: 'Organic_Matter', label: 'Organic Matter', type: 'slider', min: 0, max: 30, step: 0.1, unit: ' %' },
+    { key: 'N', label: 'Nitrogen (N) Content', type: 'slider', min: 0, max: 150, step: 1, unit: ' ratio' },
+    { key: 'P', label: 'Phosphorous (P) Content', type: 'slider', min: 0, max: 150, step: 1, unit: ' ratio' },
+    { key: 'K', label: 'Potassium (K) Content', type: 'slider', min: 0, max: 250, step: 1, unit: ' ratio' },
     { key: 'Temperature', label: 'Temperature', type: 'slider', min: 0, max: 50, step: 0.1, unit: ' °C' },
-    { key: 'Humidity', label: 'Humidity', type: 'slider', min: 30, max: 100, step: 0.5, unit: ' %' },
-    { key: 'Rainfall', label: 'Rainfall', type: 'slider', min: 0, max: 350, step: 1, unit: ' mm' },
+    { key: 'Humidity', label: 'Humidity', type: 'slider', min: 10, max: 100, step: 0.5, unit: ' %' },
+    { key: 'Soil_pH', label: 'Soil pH', type: 'slider', min: 0, max: 14, step: 0.1, unit: '' },
+    { key: 'Rainfall', label: 'Rainfall', type: 'slider', min: 0, max: 400, step: 1, unit: ' mm' },
 ]
 
 function FormField({ field, value, onChange }) {
@@ -84,7 +86,7 @@ export default function CropRecommendPage() {
             <div className="page-header">
                 <span className="badge">AI Recommendation</span>
                 <h1>🌱 Ideal Crop Recommender</h1>
-                <p>Input your soil and environmental data to get the top 3 recommended crops.</p>
+                <p>Input your soil nutrients and environmental data to get the top 3 recommended crops.</p>
             </div>
 
             <div className="form-card">
@@ -125,7 +127,7 @@ export default function CropRecommendPage() {
                                         #{index + 1} {rec.crop}
                                     </span>
                                     <span style={{ fontWeight: '700', color: '#059669' }}>
-                                        {(rec.confidence * 100).toFixed(1)}% Match
+                                        {rec.confidence} Match
                                     </span>
                                 </div>
                             ))}

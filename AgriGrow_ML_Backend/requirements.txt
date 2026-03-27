@@ -10,3 +10,4 @@ numpy
 google-genai
 pydantic
 python-dotenv
+google-generativeai

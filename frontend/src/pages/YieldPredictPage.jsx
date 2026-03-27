@@ -1,24 +1,32 @@
 import { useState } from 'react'
 
+const CROP_OPTIONS = [
+    'Arecanut', 'Arhar/Tur', 'Bajra', 'Banana', 'Barley', 'Black pepper', 'Cardamom', 'Cashewnut', 'Castor seed', 'Coconut', 'Coriander', 'Cotton(lint)', 'Cowpea(Lobia)', 'Dry chillies', 'Garlic', 'Ginger', 'Groundnut', 'Guar seed', 'Horse-gram', 'Jowar', 'Jute', 'Khesari', 'Linseed', 'Maize', 'Masoor', 'Mesta', 'Moong(Green Gram)', 'Moth', 'Niger seed', 'Onion', 'Other  Rabi pulses', 'Other Cereals & Millets', 'Other Kharif pulses', 'Peas & beans (Pulses)', 'Potato', 'Ragi', 'Rapeseed &Mustard', 'Rice', 'Safflower', 'Sannhamp', 'Sesamum', 'Small millets', 'Soyabean', 'Sugarcane', 'Sunflower', 'Sweet potato', 'Tapioca', 'Tobacco', 'Turmeric', 'Urad', 'Wheat'
+].sort()
+
+const SEASON_OPTIONS = [
+    'Autumn', 'Kharif', 'Rabi', 'Summer', 'Whole Year', 'Winter'
+]
+
+const STATE_OPTIONS = [
+    'Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh', 'Dadra and Nagar Haveli', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu and Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'
+]
+
 const DEFAULT_VALUES = {
-    Crop_Type: 'Wheat',
-    Area_ha: 5.0,
-    Temperature: 25.0,
-    Humidity: 60.0,
-    Rainfall: 20.0,
-    Soil_Moisture: 20.0,
-    Soil_pH: 6.5,
-    Organic_Matter: 2.0,
+    Crop: 'Wheat',
+    Season: 'Rabi',
+    State: 'Punjab',
+    Area: 5.0,
+    Annual_Rainfall: 1000.0,
+    Fertilizer: 150.0,
+    Pesticide: 5.0,
 }
 
 const FIELDS = [
-    { key: 'Area_ha', label: 'Total Area (Hectares)', type: 'slider', min: 0.1, max: 100, step: 0.1, unit: ' ha' },
-    { key: 'Temperature', label: 'Temperature', type: 'slider', min: 0, max: 50, step: 0.1, unit: ' °C' },
-    { key: 'Humidity', label: 'Humidity', type: 'slider', min: 30, max: 100, step: 0.5, unit: ' %' },
-    { key: 'Rainfall', label: 'Rainfall', type: 'slider', min: 0, max: 350, step: 1, unit: ' mm' },
-    { key: 'Soil_Moisture', label: 'Soil Moisture', type: 'slider', min: 0, max: 50, step: 0.5, unit: ' %' },
-    { key: 'Soil_pH', label: 'Soil pH', type: 'slider', min: 0, max: 14, step: 0.1, unit: '' },
-    { key: 'Organic_Matter', label: 'Organic Matter', type: 'slider', min: 0, max: 30, step: 0.1, unit: ' %' },
+    { key: 'Area', label: 'Total Area', type: 'slider', min: 0.1, max: 200, step: 0.1, unit: ' ha' },
+    { key: 'Annual_Rainfall', label: 'Annual Rainfall', type: 'slider', min: 0, max: 4000, step: 10, unit: ' mm' },
+    { key: 'Fertilizer', label: 'Fertilizer Used', type: 'slider', min: 0, max: 50000, step: 10, unit: ' kg' },
+    { key: 'Pesticide', label: 'Pesticide Used', type: 'slider', min: 0, max: 5000, step: 1, unit: ' kg' },
 ]
 
 function FormField({ field, value, onChange }) {
@@ -99,16 +107,40 @@ export default function YieldPredictPage() {
                 <div className="form-grid">
                     <div className="form-field">
                         <div className="field-label">
-                            <span>Crop Type</span>
+                            <span>Crop Name</span>
                         </div>
                         <select
-                            id="field-Crop_Type"
-                            value={formData.Crop_Type}
-                            onChange={e => handleChange('Crop_Type', e.target.value)}
+                            id="field-Crop"
+                            value={formData.Crop}
+                            onChange={e => handleChange('Crop', e.target.value)}
                         >
-                            {['Wheat', 'Rice', 'Maize', 'Soybean', 'Cotton', 'Sugarcane', 'Barley', 'Potato'].map(opt => (
-                                <option key={opt} value={opt}>{opt}</option>
-                            ))}
+                            {CROP_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                        </select>
+                    </div>
+
+                    <div className="form-field">
+                        <div className="field-label">
+                            <span>Season</span>
+                        </div>
+                        <select
+                            id="field-Season"
+                            value={formData.Season}
+                            onChange={e => handleChange('Season', e.target.value)}
+                        >
+                            {SEASON_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                        </select>
+                    </div>
+
+                    <div className="form-field">
+                        <div className="field-label">
+                            <span>State</span>
+                        </div>
+                        <select
+                            id="field-State"
+                            value={formData.State}
+                            onChange={e => handleChange('State', e.target.value)}
+                        >
+                            {STATE_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
                         </select>
                     </div>
 
@@ -136,12 +168,12 @@ export default function YieldPredictPage() {
                 <div className="result-card healthy">
                     <div className="result-emoji">⚖️</div>
                     <div style={{ width: '100%' }}>
-                        <div className="result-label">Estimated Yield for {result.crop_type}</div>
+                        <div className="result-label">Estimated Yield for {result.crop}</div>
                         <div className="result-status" style={{ fontSize: '1.8rem', color: '#166534', marginTop: '0.4rem' }}>
-                            {result.estimated_yield_kg.toLocaleString()} <span style={{ fontSize: '1rem', fontWeight: 500 }}>kg</span>
+                            {result.estimated_production_metric_tons.toLocaleString()} <span style={{ fontSize: '1rem', fontWeight: 500 }}>Metric Tons</span>
                         </div>
                         <div className="result-sub" style={{ marginTop: '0.4rem' }}>
-                            Across {result.area_ha} hectares (approx. {(result.estimated_yield_kg / result.area_ha).toLocaleString()} kg/ha)
+                            {result.message}
                         </div>
                     </div>
                 </div>

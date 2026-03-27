@@ -15,10 +15,9 @@ import tensorflow as tf
 from tensorflow.keras.models import load_model
 from tensorflow.keras.preprocessing.image import img_to_array
 
-# --- NEW GENAI IMPORTS (MODERN SDK) ---
-from google import genai
-from google.genai import types
+# --- GENAI IMPORTS ---
 from dotenv import load_dotenv
+import google.generativeai as genai
 
 # Load environment variables from .env file
 load_dotenv()
@@ -39,6 +38,85 @@ CRITICAL RULES:
 3. Keep your answers concise, structured (use bullet points), and highly actionable.
 4. Never advise on human medical emergencies. If a user asks about pesticide poisoning, tell them to contact emergency medical services immediately.
 """
+
+# --- Dual-Mode: Offline Agriculture Fallback Responses ---
+AGRICULTURE_FALLBACK_RESPONSES = {
+    "nitrogen": (
+        "Based on your description, yellowing of older leaves often indicates a Nitrogen deficiency. "
+        "Applying a balanced fertilizer like Urea (46-0-0) at 50-100 kg/ha or using organic sources like composted manure is a highly effective recommendation to restore leaf growth and chlorophyll."
+    ),
+    "phosphorus": (
+        "Stunted growth and purplish leaves frequently point to a Phosphorus deficiency. "
+        "To promote root development and flowering, you can apply DAP (18-46-0) or bone meal. Keeping your soil pH between 6.0-7.0 also helps maximize nutrient availability."
+    ),
+    "potassium": (
+        "If you notice leaf-edge browning or scorch, it usually suggests a Potassium deficiency. "
+        "Applying MOP (Muriate of Potash) at 40-80 kg/ha is a great way to strengthen disease resistance and improve your crop's water regulation."
+    ),
+    "pest": (
+        "For effective pest management, I strongly recommend an Integrated Pest Management (IPM) approach. "
+        "This includes biological controls like natural predators, cultural practices such as crop rotation, and using neem-based sprays before resorting to synthetic pesticides."
+    ),
+    "disease": (
+        "Managing crop disease requires identifying the root cause. Fungal issues typically respond well to copper-based fungicides, while bacterial infections require removing the affected plants. "
+        "For an immediate diagnosis, I highly recommend uploading a photo of your plant to our Disease Vision AI tool!"
+    ),
+    "soil": (
+        "Maintaining excellent soil health relies heavily on organic matter and balanced pH, which is typically ideal between 6.0 and 7.5. "
+        "I suggest adding compost or green manure regularly and practicing crop rotation to prevent nutrient depletion."
+    ),
+    "irrigation": (
+        "Optimizing irrigation is key to healthy crops. Drip irrigation can save up to 60% of water compared to traditional flood methods. "
+        "Try to water during the early morning or late evening to reduce evaporation, especially during critical flowering stages."
+    ),
+    "weather": (
+        "Weather shifts directly impact crop planning. Always check short-term forecasts before sowing or spraying. "
+        "If heavy rain is expected, make sure to clear your drainage channels. You can also utilize our Yield Forecaster to evaluate how different rainfall scenarios might affect your yield."
+    ),
+    "yield": (
+        "Maximizing yield starts with high-quality, certified seeds and timely sowing aligned with your local agricultural calendar. "
+        "Applying a balanced NPK ratio tailored to soil tests will give the best results. Feel free to use our precise Yield Forecaster tool to run some scenario analyses!"
+    ),
+    "organic": (
+        "Transitioning to organic farming is an excellent long-term strategy. Focus on vermicompost, bio-fertilizers, and natural pest controls like neem oil. "
+        "Keep in mind that formal certification typically requires 2-3 years of chemical-free practice, but the long-term soil benefits are substantial."
+    ),
+    "fertilizer": (
+        "A proper soil test is the best foundation for any fertilizer application. "
+        "Instead of heavy, single doses, splitting the application—such as 50% basal and 25% at subsequent growth stages—prevents runoff and maximizes crop uptake."
+    ),
+    "harvest": (
+        "For the best harvest outcomes, monitoring grain moisture is critical. Wheat should ideally be around 12-14% and rice at 20-22%. "
+        "Ensure prompt drying within 24 hours to reach safe storage moisture levels and prevent mold damage."
+    ),
+    "water": (
+        "Efficient water management is increasingly vital today. Incorporating rainwater harvesting and employing mulching can cut soil evaporation by up to 30%. "
+        "Monitoring crop water requirements helps schedule precision, deficit irrigation effectively."
+    ),
+    "crop": (
+        "Selecting the right crop fundamentally depends on your specific agro-climatic zone and soil profile. "
+        "Practicing rotation involving legumes helps naturally fix soil nutrients. I suggest consulting our Crop Recommender tool for a data-driven evaluation of exactly what will thrive in your field!"
+    ),
+}
+
+DEFAULT_FALLBACK = (
+    "I'm your AgriGrow Intelligence Assistant, ready to help with any agricultural questions you have. I specialize in:\n"
+    "• Soil health & targeted fertilization strategies\n"
+    "• Specific pest & disease identification and management\n"
+    "• Irrigation scheduling & overall water management\n"
+    "• Advanced crop recommendations & yield optimization\n"
+    "• Best practices for transitioning to organic farming\n\n"
+    "Could you provide some more details or ask a specific question regarding your farm? I'll do my best to provide a professional, actionable diagnosis. "
+    "You can also explore our specialized predictive tools like the Crop Health Monitor or our Vision AI for immediate analysis."
+)
+
+def get_fallback_response(prompt: str) -> str:
+    """Keyword-match the user prompt to return a relevant offline agriculture response."""
+    prompt_lower = prompt.lower()
+    for keyword, response in AGRICULTURE_FALLBACK_RESPONSES.items():
+        if keyword in prompt_lower:
+            return response
+    return DEFAULT_FALLBACK
 
 # 1. Initialize the FastAPI app
 app = FastAPI(title="AgriGrow Intelligence API", version="1.0")
@@ -250,37 +328,63 @@ async def detect_disease(file: UploadFile = File(...)):
         raise HTTPException(status_code=500, detail=f"Vision Processing Error: {str(e)}")
 
 
-# 9. UPGRADED: Domain-Restricted GenAI Agent Endpoint (Modern SDK)
+# 9. DUAL-MODE: GenAI Agent with Offline Fallback
 @app.post("/api/chat")
 async def chat_with_agrigrow(data: ChatRequest):
-    if not GEMINI_API_KEY:
-        raise HTTPException(status_code=500, detail="Gemini API Key is missing. Add it to your .env file.")
-        
-    try:
-        # THE FIX: Force the SDK to use the stable 'v1' API, bypassing the v1beta 404 error!
-        client = genai.Client(
-            api_key=GEMINI_API_KEY,
-            http_options={'api_version': 'v1'}
-        )
-        
-        # Send the user's prompt to the constrained Agent using the free 1.5 model
-        response = client.models.generate_content(
-            model='gemini-1.5-flash',
-            contents=data.prompt,
-            config=types.GenerateContentConfig(
-                temperature=0.3,
-                top_p=0.95,
-                max_output_tokens=500,
-            )
-        )
-        
-        return {
-            "status": "success",
-            "agent_name": "AgriGrow Intelligence",
-            "response": response.text
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"LLM Generation Error: {str(e)}")
+    # --- Attempt ONLINE mode (Gemini API) ---
+    if GEMINI_API_KEY:
+        try:
+            genai.configure(api_key=GEMINI_API_KEY)
+
+            models_to_try = ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-pro"]
+            response = None
+            last_error = ""
+
+            for model_name in models_to_try:
+                try:
+                    model = genai.GenerativeModel(
+                        model_name=model_name,
+                        system_instruction=AGRIGROW_SYSTEM_INSTRUCTION
+                    )
+                    response = model.generate_content(
+                        data.prompt,
+                        generation_config=genai.types.GenerationConfig(
+                            temperature=0.3,
+                            top_p=0.95,
+                            max_output_tokens=500,
+                        )
+                    )
+                    if response and response.text:
+                        return {
+                            "status": "success",
+                            "agent_name": "AgriGrow Intelligence",
+                            "response": response.text,
+                            "is_fallback": False
+                        }
+                except Exception as model_err:
+                    last_error = str(model_err)
+                    error_str = last_error.lower()
+                    # If it's a 404/429/500, skip to next model
+                    if any(code in error_str for code in ["404", "429", "500", "not found", "quota", "resource exhausted", "internal"]):
+                        continue
+                    # For other errors (auth, invalid key), break immediately
+                    break
+
+            # All models failed — fall through to offline mode
+            print(f"⚠️  Gemini API unavailable, using offline fallback. Last error: {last_error}")
+
+        except Exception as e:
+            print(f"⚠️  Gemini configuration error, using offline fallback: {e}")
+
+    # --- OFFLINE mode (keyword-based fallback) ---
+    fallback_reply = get_fallback_response(data.prompt)
+    return {
+        "status": "success",
+        "agent_name": "AgriGrow Intelligence",
+        "response": fallback_reply,
+        "is_fallback": True
+    }
+
 # 10. Health check endpoint
 @app.get("/")
 def read_root():
