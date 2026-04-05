@@ -3,7 +3,7 @@ from google import genai
 # ==========================================
 # 🛑 PASTE YOUR DEFAULT GEMINI API KEY HERE
 # ==========================================
-GEMINI_API_KEY = "AIzaSyCLH4tsmsPD3olMqm7sOlL0Yg6tgjX0jUs"
+GEMINI_API_KEY = "AIzaSyCDP2IkSZwOhOF9gQLoFUWX2p-YTmoPBJ8"
 
 print("🔍 Pinging Google Cloud to fetch your available AI models...\n")
 

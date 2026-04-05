@@ -12,46 +12,6 @@ async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
   return res.json();
 }
 
-// --- Crop Health ---
-export interface FarmData {
-  Field_Boundaries: number;
-  Elevation_Data: number;
-  Canopy_Coverage: number;
-  NDVI: number;
-  SAVI: number;
-  Chlorophyll_Content: number;
-  Leaf_Area_Index: number;
-  Crop_Stress_Indicator: number;
-  Temperature: number;
-  Humidity: number;
-  Rainfall: number;
-  Wind_Speed: number;
-  Soil_Moisture: number;
-  Soil_pH: number;
-  Organic_Matter: number;
-  Pest_Hotspots: number;
-  Weed_Coverage: number;
-  Pest_Damage: number;
-  Crop_Growth_Stage: number;
-  Expected_Yield: number;
-  Crop_Type: string;
-  Water_Flow: number;
-  Drainage_Features: number;
-}
-
-export interface HealthResult {
-  status: string;
-  prediction_code: number;
-  farm_status: string;
-}
-
-export function predictHealth(data: FarmData) {
-  return request<HealthResult>("/api/predict-health", {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
-}
-
 // --- Crop Recommendation ---
 export interface CropRecommendationRequest {
   N: number;
@@ -63,25 +23,68 @@ export interface CropRecommendationRequest {
   Rainfall: number;
 }
 
-export interface CropRecommendation {
-  crop: string;
-  confidence: string;
-}
-
 export interface RecommendResult {
-  status: string;
-  recommendations: CropRecommendation[];
+  status?: string;
+  recommendations?: Array<{ crop: string; confidence: string }>;
+  error?: string;
 }
 
-export function recommendCrop(data: CropRecommendationRequest) {
-  return request<RecommendResult>("/api/recommend-crop", {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
+export async function recommendCrop(data: CropRecommendationRequest): Promise<RecommendResult> {
+  try {
+    const res = await request<RecommendResult>('/api/recommend-crop', {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    return res;
+  } catch (error: any) {
+    return { error: error.message || "Failed to recommend crop" };
+  }
 }
 
-// --- Yield Prediction ---
-export interface YieldPredictionRequest {
+// --- Crop Health Monitor ---
+export interface HealthRequest {
+  NDVI: number;
+  SAVI: number;
+  EVI: number;
+  Chlorophyll_Content: number;
+  Leaf_Area_Index: number;
+  Canopy_Coverage: number;
+  Temperature: number;
+  Humidity: number;
+  Rainfall: number;
+  Wind_Speed: number;
+  Soil_Moisture: number;
+  Soil_pH: number;
+  Organic_Matter: number;
+  Pest_Damage: number;
+  Weed_Coverage: number;
+  Crop_Growth_Stage: number; // 1-7
+  Crop_Type: string;
+}
+
+export interface HealthResult {
+  status?: string;
+  health_status?: string;
+  confidence?: number;
+  ndvi_interpretation?: string;
+  key_concern?: string;
+  error?: string;
+}
+
+export async function predictHealth(data: HealthRequest): Promise<HealthResult> {
+  try {
+    const res = await request<HealthResult>('/api/predict-health', {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    return res;
+  } catch (error: any) {
+    return { error: error.message || "Failed to predict health" };
+  }
+}
+
+// --- Yield Forecast ---
+export interface YieldRequest {
   Crop: string;
   Season: string;
   State: string;
@@ -92,55 +95,66 @@ export interface YieldPredictionRequest {
 }
 
 export interface YieldResult {
-  status: string;
-  estimated_production_metric_tons: number;
-  area_ha: number;
-  crop: string;
-  state: string;
-  message: string;
+  status?: string;
+  total_estimated_production?: number;
+  yield_per_hectare?: number;
+  error?: string;
 }
 
-export function predictYield(data: YieldPredictionRequest) {
-  return request<YieldResult>("/api/predict-yield", {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
+export async function predictYield(data: YieldRequest): Promise<YieldResult> {
+  try {
+    const res = await request<YieldResult>('/api/predict-yield', {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    return res;
+  } catch (error: any) {
+    return { error: error.message || "Failed to predict yield" };
+  }
 }
 
 // --- Disease Detection ---
 export interface DiseaseResult {
-  status: string;
-  filename: string;
-  diagnosis: string;
-  confidence: string;
-  message: string;
+  status?: string;
+  diagnosis?: string;
+  confidence?: string;
+  error?: string;
 }
 
 export async function detectDisease(file: File): Promise<DiseaseResult> {
-  const formData = new FormData();
-  formData.append("file", file);
-  const res = await fetch(`${API_BASE}/api/detect-disease`, {
-    method: "POST",
-    body: formData,
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || "Disease detection failed");
+  try {
+    const formData = new FormData();
+    formData.append("file", file, file.name || "upload.jpg");
+    const res = await fetch(`${API_BASE}/api/detect-disease`, {
+      method: "POST",
+      body: formData,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || "Disease detection failed");
+    }
+    return await res.json();
+  } catch (error: any) {
+    return { error: error.message || "Failed to detect disease" };
   }
-  return res.json();
 }
 
-// --- Chat ---
+// --- Chatbot ---
 export interface ChatResult {
-  status: string;
-  agent_name: string;
-  response: string;
-  is_fallback: boolean;
+  status?: string;
+  reply?: string;
+  mode?: string;
+  error?: string;
 }
 
-export function chat(prompt: string) {
-  return request<ChatResult>("/api/chat", {
-    method: "POST",
-    body: JSON.stringify({ prompt }),
-  });
+export async function sendChatMessage(prompt: string): Promise<ChatResult> {
+  try {
+    const res = await request<ChatResult>('/api/chat', {
+      method: "POST",
+      body: JSON.stringify({ prompt }),
+    });
+    return res;
+  } catch (error: any) {
+    return { error: error.message || "Failed to send message" };
+  }
 }

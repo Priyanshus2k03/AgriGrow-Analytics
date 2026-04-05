@@ -1,0 +1,17 @@
+NDVI
+SAVI
+EVI
+Chlorophyll_Content
+Leaf_Area_Index
+Canopy_Coverage
+Temperature
+Humidity
+Rainfall
+Wind_Speed
+Soil_Moisture
+Soil_pH
+Organic_Matter
+Pest_Damage
+Weed_Coverage
+Crop_Growth_Stage
+Crop_Type

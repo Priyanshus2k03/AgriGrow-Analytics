@@ -13,7 +13,7 @@ By leveraging a robust microservices architecture that combines high-performance
 
 ## ✨ Enterprise Features & Core Microservices
 
-AgriGrow connects a dynamic, responsive Next.js frontend with a deeply integrated FastAPI back-end serving real-time predictions.
+AgriGrow connects a dynamic, responsive Next.js frontend with a deeply integrated FastAPI back-end serving real-time predictions. The entire user interface features a premium dark glassmorphism aesthetic with tailored green-black gradients for maximum clarity and visual appeal.
 
 ### 1. 🌿 Crop Health Predictor 
 - **Underlying Technology**: Random Forest Classifier
@@ -33,7 +33,7 @@ AgriGrow connects a dynamic, responsive Next.js frontend with a deeply integrate
 
 ### 5. 🤖 AgriGrow GenAI Agronomist 
 - **Underlying Technology**: Google Gemini 2.0 / NLP keyword-matching
-- **Capabilities**: A highly conversational, specialized agricultural assistant. Features a seamless, dual-mode fallback architecture: if the primary API is offline or rate-limited, the system seamlessly transitions to a natural-language rule-based engine, ensuring uncompromised user experience without brittle "offline mode" errors or rigid responses.
+- **Capabilities**: A highly conversational, specialized agricultural assistant. Features a seamless, dual-mode fallback architecture: if the primary API is offline or rate-limited, the system seamlessly transitions to a natural-language rule-based engine.
 
 ---
 
@@ -46,9 +46,10 @@ AgriGrow connects a dynamic, responsive Next.js frontend with a deeply integrate
 - **Generative AI**: `google-generativeai` SDK
 
 ### Frontend Dashboard
-- **Framework**: React 18, Next.js (App Router), TypeScript
-- **Styling**: Tailwind CSS tightly integrated with a custom Premium Dark Glassmorphism Agriculture aesthetic.
+- **Framework**: React 19, Next.js (App Router), TypeScript
+- **Styling**: Tailwind CSS v4 tightly integrated with a custom Premium Dark Glassmorphism Agriculture aesthetic.
 - **Icons**: Lucide-React
+- **State Management**: React Hooks (useState, useRef)
 
 ---
 
@@ -68,7 +69,6 @@ AgriGrow/
 ├── agrigrow-dashboard/
 │   ├── package.json
 │   ├── tsconfig.json
-│   ├── tailwind.config.ts        
 │   └── src/
 │       ├── app/                  # Next.js App Router Pages
 │       │   ├── globals.css       # Complete UI design system & dynamic variables
@@ -78,9 +78,9 @@ AgriGrow/
 │       │   ├── yield-forecast/   # Predictive form component UI
 │       │   ├── disease-detect/   # Upload vision UI interface
 │       │   └── chatbot/          # Chat interface with real-time markdown parsing
-│       ├── components/           # Global sidebars and shared layouts
+│       ├── components/           # Reusable form controls and navigation
 │       └── lib/                  
-│           └── api.ts            # Type-safe Axios fetching mapped to Pydantic models
+│           └── api.ts            # Type-safe native Fetch APIs mapped to Pydantic models
 └── README.md
 ```
 
@@ -115,7 +115,7 @@ npm install
 # Build and start the development server
 npm run dev
 ```
-> **Note**: The dashboard is dynamically served at `http://localhost:3000` (or `http://localhost:5173` depending on configuration via Vite/Next.js).
+> **Note**: The dashboard is dynamically served at `http://localhost:3000`.
 
 ---
 

@@ -1,241 +1,118 @@
 "use client";
 
 import { useState } from "react";
-import {
-  predictYield,
-  type YieldPredictionRequest,
-  type YieldResult,
-} from "@/lib/api";
-import { TrendingUp, Loader2, AlertTriangle, BarChart3, MapPin, Leaf } from "lucide-react";
+import { SliderInput, SelectInput } from "@/components/form-controls";
+import { predictYield, YieldResult } from "@/lib/api";
+import { Loader2, TrendingUp, BarChart2 } from "lucide-react";
 
-const CROP_OPTIONS = ["Arecanut", "Arhar/Tur", "Bajra", "Banana", "Barley", "Black pepper", "Cardamom", "Cashewnut", "Castor seed", "Coconut ", "Coriander", "Cotton(lint)", "Cowpea(Lobia)", "Dry chillies", "Garlic", "Ginger", "Gram", "Groundnut", "Guar seed", "Horse-gram", "Jowar", "Jute", "Khesari", "Linseed", "Maize", "Masoor", "Mesta", "Moong(Green Gram)", "Moth", "Niger seed", "Oilseeds total", "Onion", "Other  Rabi pulses", "Other Cereals", "Other Kharif pulses", "Other Summer Pulses", "Peas & beans (Pulses)", "Potato", "Ragi", "Rapeseed &Mustard", "Rice", "Safflower", "Sannhamp", "Sesamum", "Small millets", "Soyabean", "Sugarcane", "Sunflower", "Sweet potato", "Tapioca", "Tobacco", "Turmeric", "Urad", "Wheat", "other oilseeds"];
+export default function YieldForecast() {
+  const CROPS = ["Arecanut", "Arhar/Tur", "Bajra", "Banana", "Barley", "Black pepper", "Cardamom", "Cashewnut", "Castor seed", "Coconut ", "Coriander", "Cotton(lint)", "Cowpea(Lobia)", "Dry chillies", "Garlic", "Ginger", "Gram", "Groundnut", "Guar seed", "Horse-gram", "Jowar", "Jute", "Khesari", "Linseed", "Maize", "Masoor", "Mesta", "Moong(Green Gram)", "Moth", "Niger seed", "Oilseeds total", "Onion", "Other  Rabi pulses", "Other Cereals", "Other Kharif pulses", "Other Summer Pulses", "Peas & beans (Pulses)", "Potato", "Ragi", "Rapeseed &Mustard", "Rice", "Safflower", "Sannhamp", "Sesamum", "Small millets", "Soyabean", "Sugarcane", "Sunflower", "Sweet potato", "Tapioca", "Tobacco", "Turmeric", "Urad", "Wheat", "other oilseeds"];
+  const SEASONS = ["Kharif", "Rabi", "Whole Year", "Summer", "Winter", "Autumn"];
+  const STATES = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jammu and Kashmir", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal"];
 
-const SEASON_OPTIONS = ["Autumn", "Kharif", "Rabi", "Summer", "Whole Year", "Winter"];
-
-const STATE_OPTIONS = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Delhi", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jammu and Kashmir", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Puducherry", "Punjab", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal"];
-
-export default function YieldForecastPage() {
-  const [form, setForm] = useState<Record<string, string | number>>({
-    Crop: CROP_OPTIONS[0],
-    Season: SEASON_OPTIONS[0],
-    State: STATE_OPTIONS[0],
-    Area: 50,
-    Annual_Rainfall: 1000,
-    Fertilizer: 1000,
-    Pesticide: 50,
-  });
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<YieldResult | null>(null);
-  const [error, setError] = useState("");
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const [form, setForm] = useState({
+    Crop: "Rice",
+    Season: "Kharif",
+    State: "Maharashtra",
+    Area: 500000,
+    Annual_Rainfall: 1000,
+    Fertilizer: 500000,
+    Pesticide: 10000
+  });
+
+  const handleChange = (field: string, val: any) => setForm(prev => ({ ...prev, [field]: val }));
+
+  const handleSubmit = async () => {
     setLoading(true);
-    setError("");
     setResult(null);
-    try {
-      const res = await predictYield(form as unknown as YieldPredictionRequest);
-      setResult(res);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Request failed");
-    } finally {
-      setLoading(false);
-    }
+    const res = await predictYield(form);
+    setResult(res);
+    setLoading(false);
   };
 
+  const currentYield = result?.yield_per_hectare || 0;
+  // Progress bar logic. Cap at 10 t/ha roughly
+  const fillPercent = Math.min(100, Math.max(0, (currentYield / 10) * 100));
+  const barColor = currentYield > 3 ? "bg-green-500" : currentYield >= 1 ? "bg-amber-500" : "bg-red-500";
+
   return (
-    <div className="max-w-4xl mx-auto space-y-6 ag-animate-in">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center">
-          <TrendingUp className="w-6 h-6 text-white" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold text-ag-text">Yield Forecaster</h1>
-          <p className="text-sm text-ag-text-muted">XGBoost-powered crop production estimation</p>
-        </div>
+    <div className="max-w-5xl mx-auto animate-fade-in space-y-8">
+      <div>
+        <h1 className="text-3xl font-bold text-white mb-2">Yield Forecast Analytics</h1>
+        <p className="text-green-200/70">Historical state-level prediction — enter realistic agricultural scale values</p>
       </div>
 
-      {/* Form */}
-      <form onSubmit={handleSubmit} className="ag-card p-6">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8">
-          <div>
-             <label className="block text-xs font-semibold text-ag-text-muted mb-1.5 uppercase tracking-wide">
-                Crop
-             </label>
-             <select
-                value={form.Crop}
-                onChange={(e) => setForm({ ...form, Crop: e.target.value })}
-                className="ag-input"
-                required
-             >
-                {CROP_OPTIONS.map(c => <option key={c} value={c}>{c}</option>)}
-             </select>
-          </div>
-          <div>
-             <label className="block text-xs font-semibold text-ag-text-muted mb-1.5 uppercase tracking-wide">
-                Season
-             </label>
-             <select
-                value={form.Season}
-                onChange={(e) => setForm({ ...form, Season: e.target.value })}
-                className="ag-input"
-                required
-             >
-                {SEASON_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
-             </select>
-          </div>
-          <div>
-             <label className="block text-xs font-semibold text-ag-text-muted mb-1.5 uppercase tracking-wide">
-                State
-             </label>
-             <select
-                value={form.State}
-                onChange={(e) => setForm({ ...form, State: e.target.value })}
-                className="ag-input"
-                required
-             >
-                {STATE_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
-             </select>
-          </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div className="ag-card p-6 space-y-4">
+          <SelectInput label="Crop" field="Crop" value={form.Crop} options={CROPS} onChange={(v) => handleChange("Crop", v)} />
+          <SelectInput label="Season" field="Season" value={form.Season} options={SEASONS} onChange={(v) => handleChange("Season", v)} />
+          <SelectInput label="State" field="State" value={form.State} options={STATES} onChange={(v) => handleChange("State", v)} />
+          
+          <SliderInput label="Area" field="Area" unit="ha" value={form.Area} min={100} max={6000000} step={1000} onChange={(v) => handleChange("Area", v)} hint="State-level area. Typical range: 100,000 – 5,000,000 ha" />
+          <SliderInput label="Annual Rainfall" field="Annual_Rainfall" unit="mm" value={form.Annual_Rainfall} min={50} max={3500} step={10} onChange={(v) => handleChange("Annual_Rainfall", v)} />
+          <SliderInput label="Fertilizer" field="Fertilizer" unit="kg" value={form.Fertilizer} min={0} max={3000000} step={1000} onChange={(v) => handleChange("Fertilizer", v)} />
+          <SliderInput label="Pesticide" field="Pesticide" unit="kg" value={form.Pesticide} min={0} max={100000} step={100} onChange={(v) => handleChange("Pesticide", v)} />
+
+          <button onClick={handleSubmit} disabled={loading} className="ag-button w-full flex justify-center items-center gap-2 mt-4">
+            {loading ? <><Loader2 className="animate-spin w-5 h-5" /> Processing data...</> : 'Forecast Yield'}
+          </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 mb-4">
-          <div>
-             <div className="flex justify-between items-center mb-1.5">
-                <label className="block text-xs font-semibold text-ag-text-muted uppercase tracking-wide">
-                  Area
-                </label>
-                <span className="text-sm font-bold text-ag-primary">{form.Area} hectares</span>
-             </div>
-             <input
-                type="range"
-                min="0.1"
-                max="5000"
-                step="0.1"
-                value={form.Area}
-                onChange={(e) => setForm({ ...form, Area: parseFloat(e.target.value) })}
-                className="w-full accent-ag-primary"
-             />
-          </div>
-          <div>
-             <div className="flex justify-between items-center mb-1.5">
-                <label className="block text-xs font-semibold text-ag-text-muted uppercase tracking-wide">
-                  Annual Rainfall
-                </label>
-                <span className="text-sm font-bold text-ag-primary">{form.Annual_Rainfall} mm</span>
-             </div>
-             <input
-                type="range"
-                min="10"
-                max="4000"
-                step="1"
-                value={form.Annual_Rainfall}
-                onChange={(e) => setForm({ ...form, Annual_Rainfall: parseFloat(e.target.value) })}
-                className="w-full accent-ag-primary"
-             />
-          </div>
-          <div>
-             <div className="flex justify-between items-center mb-1.5">
-                <label className="block text-xs font-semibold text-ag-text-muted uppercase tracking-wide">
-                  Fertilizer
-                </label>
-                <span className="text-sm font-bold text-ag-primary">{form.Fertilizer} kg</span>
-             </div>
-             <input
-                type="range"
-                min="0"
-                max="20000"
-                step="1"
-                value={form.Fertilizer}
-                onChange={(e) => setForm({ ...form, Fertilizer: parseFloat(e.target.value) })}
-                className="w-full accent-ag-primary"
-             />
-          </div>
-          <div>
-             <div className="flex justify-between items-center mb-1.5">
-                <label className="block text-xs font-semibold text-ag-text-muted uppercase tracking-wide">
-                  Pesticide
-                </label>
-                <span className="text-sm font-bold text-ag-primary">{form.Pesticide} kg</span>
-             </div>
-             <input
-                type="range"
-                min="0"
-                max="5000"
-                step="1"
-                value={form.Pesticide}
-                onChange={(e) => setForm({ ...form, Pesticide: parseFloat(e.target.value) })}
-                className="w-full accent-ag-primary"
-             />
-          </div>
-        </div>
-
-        <button type="submit" disabled={loading} className="ag-btn-primary mt-6 flex items-center gap-2">
-          {loading ? <Loader2 className="w-5 h-5 ag-spin" /> : <BarChart3 className="w-5 h-5" />}
-          {loading ? "Forecasting…" : "Forecast Yield"}
-        </button>
-      </form>
-
-      {/* Error */}
-      {error && (
-        <div className="ag-alert-danger p-4 flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-ag-danger flex-shrink-0 mt-0.5" />
-          <p className="text-sm text-ag-danger">{error}</p>
-        </div>
-      )}
-
-      {/* Result */}
-      {result && (
-        <div className="space-y-4 ag-animate-in">
-          {/* Big Stat */}
-          <div className="ag-stat p-8 text-center">
-            <p className="text-sm font-semibold text-white/60 uppercase tracking-wider mb-2">
-              Estimated Production
-            </p>
-            <p className="text-5xl md:text-6xl font-extrabold text-white">
-              {result.estimated_production_metric_tons.toLocaleString()}
-            </p>
-            <p className="text-lg text-white/70 mt-1">Metric Tons</p>
-          </div>
-
-          {/* Details */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="ag-card p-5 flex items-center gap-4">
-              <div className="w-10 h-10 rounded-xl bg-ag-primary-light flex items-center justify-center">
-                <Leaf className="w-5 h-5 text-ag-primary" />
+        <div className="flex flex-col gap-4">
+          {result?.error ? (
+            <div className="ag-card border-red-500/50 bg-red-900/20 p-6 flex items-center gap-3">
+              <span className="text-red-400 font-bold">Error:</span>
+              <p className="text-red-200">{result.error}</p>
+            </div>
+          ) : result?.yield_per_hectare !== undefined ? (
+            <div className="ag-card-result p-8 text-center flex flex-col items-center justify-center space-y-6">
+              <div className="bg-green-900/40 p-5 rounded-full mb-2">
+                <TrendingUp className="w-12 h-12 text-green-400" />
               </div>
               <div>
-                <p className="text-xs text-ag-text-muted">Crop</p>
-                <p className="text-lg font-bold text-ag-text">{result.crop}</p>
+                <h3 className="text-sm font-semibold uppercase tracking-widest text-green-300/80 mb-2">Predicted Yield</h3>
+                <h2 className="text-5xl font-extrabold text-white">
+                  {result.yield_per_hectare.toFixed(2)} <span className="text-2xl text-green-200/50 font-normal">tonnes/ha</span>
+                </h2>
               </div>
-            </div>
-            <div className="ag-card p-5 flex items-center gap-4">
-              <div className="w-10 h-10 rounded-xl bg-ag-info-light flex items-center justify-center">
-                <MapPin className="w-5 h-5 text-ag-info" />
+              
+              <div className="w-full bg-black/40 p-4 rounded-xl space-y-3">
+                <div className="flex justify-between text-sm text-green-200/70">
+                  <span>0</span>
+                  <span>Typical Range</span>
+                  <span>10+</span>
+                </div>
+                {/* Horizontal Gauge */}
+                <div className="w-full h-4 bg-black/60 rounded-full overflow-hidden border border-green-900/50 relative">
+                  <div className={`h-full ${barColor} transition-all duration-1000 ease-out`} style={{ width: `${fillPercent}%`} } />
+                  {/* Ticks */}
+                  <div className="absolute top-0 left-[10%] h-full w-[1px] bg-white/10" />
+                  <div className="absolute top-0 left-[30%] h-full w-[1px] bg-white/10" />
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-ag-text-muted">State</p>
-                <p className="text-lg font-bold text-ag-text">{result.state}</p>
-              </div>
-            </div>
-            <div className="ag-card p-5 flex items-center gap-4">
-              <div className="w-10 h-10 rounded-xl bg-ag-accent-light flex items-center justify-center">
-                <BarChart3 className="w-5 h-5 text-ag-accent" />
-              </div>
-              <div>
-                <p className="text-xs text-ag-text-muted">Area</p>
-                <p className="text-lg font-bold text-ag-text">{result.area_ha} ha</p>
-              </div>
-            </div>
-          </div>
 
-          {/* Message */}
-          <div className="ag-alert-info p-4">
-            <p className="text-sm text-ag-info">{result.message}</p>
-          </div>
+              {result.total_estimated_production && (
+                <div className="mt-4 pt-4 border-t border-green-500/20 w-full text-center">
+                  <p className="text-sm text-green-200/60 mb-1">Estimated Total Production</p>
+                  <p className="text-xl font-mono text-green-300">
+                    {Math.round(result.total_estimated_production).toLocaleString()} <span className="text-sm">tonnes</span>
+                  </p>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="ag-card p-6 h-full flex flex-col items-center justify-center text-center text-green-200/50 border-dashed">
+              <div className="bg-black/40 p-4 rounded-full mb-3 mb-4">
+                <BarChart2 className="w-8 h-8 opacity-50 text-green-500" />
+              </div>
+              <p>Select the region, season, and inputs on the left to generate an AI yield forecast.</p>
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

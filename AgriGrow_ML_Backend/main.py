@@ -1,189 +1,129 @@
 from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 import pandas as pd
+import numpy as np
 import joblib
 import uvicorn
 import os
-
-# --- NEW VISION IMPORTS ---
-import numpy as np
-from PIL import Image
 import io
 import json
-import tensorflow as tf
-from tensorflow.keras.models import load_model
-from tensorflow.keras.preprocessing.image import img_to_array
+import warnings
+warnings.filterwarnings('ignore')
 
-# --- GENAI IMPORTS ---
+from PIL import Image
+import tensorflow as tf
+from tensorflow.keras.models import load_model # type: ignore
+from tensorflow.keras.preprocessing.image import img_to_array # type: ignore
+
 from dotenv import load_dotenv
 import google.generativeai as genai
 
-# Load environment variables from .env file
+# --- 1. CONFIGURATION & AI SETUP ---
 load_dotenv()
 
-# ==========================================
-# 🛑 SET YOUR GEMINI API KEY IN .env FILE
-# ==========================================
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "AIzaSyCLH4tsmsPD3olMqm7sOlL0Yg6tgjX0jUs")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "AIzaSyCDP2IkSZwOhOF9gQLoFUWX2p-YTmoPBJ8")
 
-# --- Define the Strict AI Persona (Guardrails) ---
-AGRIGROW_SYSTEM_INSTRUCTION = """
-You are the 'AgriGrow Intelligence Assistant', an expert AI agronomist built exclusively to help farmers and agricultural engineers. 
-Your tone is professional, highly knowledgeable, and empathetic to the struggles of farming.
+if GEMINI_API_KEY:
+    genai.configure(api_key=GEMINI_API_KEY)
+    print("✅ Gemini API Key detected.")
+else:
+    print("⚠️  No GEMINI_API_KEY found — chatbot will use offline fallback mode.")
 
-CRITICAL RULES:
-1. You MUST ONLY answer questions related to agriculture, farming, crop disease, soil health, yield optimization, weather impacts on crops, and agricultural economics.
-2. If the user asks you anything outside of agriculture (e.g., coding, general math, history, writing a poem, pop culture), you MUST politely decline and state that you are the AgriGrow Assistant and only handle agricultural queries.
-3. Keep your answers concise, structured (use bullet points), and highly actionable.
-4. Never advise on human medical emergencies. If a user asks about pesticide poisoning, tell them to contact emergency medical services immediately.
-"""
+AGRIGROW_SYSTEM_INSTRUCTION = """You are the AgriGrow Intelligence Assistant, an expert AI agronomist.
+Only answer questions related to agriculture, farming, crop disease, soil health, yield optimization, weather impacts on crops, and agricultural economics.
+If asked anything outside agriculture, politely decline and redirect to agricultural topics.
+Keep answers concise, structured with bullet points, and highly actionable."""
 
-# --- Dual-Mode: Offline Agriculture Fallback Responses ---
-AGRICULTURE_FALLBACK_RESPONSES = {
-    "nitrogen": (
-        "Based on your description, yellowing of older leaves often indicates a Nitrogen deficiency. "
-        "Applying a balanced fertilizer like Urea (46-0-0) at 50-100 kg/ha or using organic sources like composted manure is a highly effective recommendation to restore leaf growth and chlorophyll."
-    ),
-    "phosphorus": (
-        "Stunted growth and purplish leaves frequently point to a Phosphorus deficiency. "
-        "To promote root development and flowering, you can apply DAP (18-46-0) or bone meal. Keeping your soil pH between 6.0-7.0 also helps maximize nutrient availability."
-    ),
-    "potassium": (
-        "If you notice leaf-edge browning or scorch, it usually suggests a Potassium deficiency. "
-        "Applying MOP (Muriate of Potash) at 40-80 kg/ha is a great way to strengthen disease resistance and improve your crop's water regulation."
-    ),
-    "pest": (
-        "For effective pest management, I strongly recommend an Integrated Pest Management (IPM) approach. "
-        "This includes biological controls like natural predators, cultural practices such as crop rotation, and using neem-based sprays before resorting to synthetic pesticides."
-    ),
-    "disease": (
-        "Managing crop disease requires identifying the root cause. Fungal issues typically respond well to copper-based fungicides, while bacterial infections require removing the affected plants. "
-        "For an immediate diagnosis, I highly recommend uploading a photo of your plant to our Disease Vision AI tool!"
-    ),
-    "soil": (
-        "Maintaining excellent soil health relies heavily on organic matter and balanced pH, which is typically ideal between 6.0 and 7.5. "
-        "I suggest adding compost or green manure regularly and practicing crop rotation to prevent nutrient depletion."
-    ),
-    "irrigation": (
-        "Optimizing irrigation is key to healthy crops. Drip irrigation can save up to 60% of water compared to traditional flood methods. "
-        "Try to water during the early morning or late evening to reduce evaporation, especially during critical flowering stages."
-    ),
-    "weather": (
-        "Weather shifts directly impact crop planning. Always check short-term forecasts before sowing or spraying. "
-        "If heavy rain is expected, make sure to clear your drainage channels. You can also utilize our Yield Forecaster to evaluate how different rainfall scenarios might affect your yield."
-    ),
-    "yield": (
-        "Maximizing yield starts with high-quality, certified seeds and timely sowing aligned with your local agricultural calendar. "
-        "Applying a balanced NPK ratio tailored to soil tests will give the best results. Feel free to use our precise Yield Forecaster tool to run some scenario analyses!"
-    ),
-    "organic": (
-        "Transitioning to organic farming is an excellent long-term strategy. Focus on vermicompost, bio-fertilizers, and natural pest controls like neem oil. "
-        "Keep in mind that formal certification typically requires 2-3 years of chemical-free practice, but the long-term soil benefits are substantial."
-    ),
-    "fertilizer": (
-        "A proper soil test is the best foundation for any fertilizer application. "
-        "Instead of heavy, single doses, splitting the application—such as 50% basal and 25% at subsequent growth stages—prevents runoff and maximizes crop uptake."
-    ),
-    "harvest": (
-        "For the best harvest outcomes, monitoring grain moisture is critical. Wheat should ideally be around 12-14% and rice at 20-22%. "
-        "Ensure prompt drying within 24 hours to reach safe storage moisture levels and prevent mold damage."
-    ),
-    "water": (
-        "Efficient water management is increasingly vital today. Incorporating rainwater harvesting and employing mulching can cut soil evaporation by up to 30%. "
-        "Monitoring crop water requirements helps schedule precision, deficit irrigation effectively."
-    ),
-    "crop": (
-        "Selecting the right crop fundamentally depends on your specific agro-climatic zone and soil profile. "
-        "Practicing rotation involving legumes helps naturally fix soil nutrients. I suggest consulting our Crop Recommender tool for a data-driven evaluation of exactly what will thrive in your field!"
-    ),
+FALLBACK_RESPONSES = {
+    "nitrogen": "Yellowing of older leaves usually indicates Nitrogen deficiency. Apply Urea (46-0-0) at 50-100 kg/ha or use composted manure as an organic alternative.",
+    "disease": "For crop disease, identify whether it is fungal, bacterial, or viral. Fungal issues respond to copper-based fungicides. Upload a photo to our Disease Vision AI for an instant diagnosis.",
+    "yield": "To maximize yield: use certified seeds, apply balanced NPK based on soil tests, and ensure timely irrigation. Use our Yield Forecaster for scenario analysis.",
+    "fertilizer": "A balanced NPK fertilizer tailored to your soil test results gives the best yield response. Soil pH between 6.0–7.5 is optimal for nutrient uptake in most crops.",
+    "irrigation": "Most crops need 400–600mm of water per season. Drip irrigation saves 30–50% water compared to flood irrigation while maintaining similar yields.",
+    "pest": "Integrated Pest Management (IPM) combines biological controls, resistant varieties, and targeted pesticide use. Always scout your fields weekly during peak growing season.",
 }
 
-DEFAULT_FALLBACK = (
-    "I'm your AgriGrow Intelligence Assistant, ready to help with any agricultural questions you have. I specialize in:\n"
-    "• Soil health & targeted fertilization strategies\n"
-    "• Specific pest & disease identification and management\n"
-    "• Irrigation scheduling & overall water management\n"
-    "• Advanced crop recommendations & yield optimization\n"
-    "• Best practices for transitioning to organic farming\n\n"
-    "Could you provide some more details or ask a specific question regarding your farm? I'll do my best to provide a professional, actionable diagnosis. "
-    "You can also explore our specialized predictive tools like the Crop Health Monitor or our Vision AI for immediate analysis."
-)
+DEFAULT_FALLBACK = "I am your AgriGrow Intelligence Assistant. Please ask me about crop diseases, soil health, fertilizers, irrigation, or any farming topic."
 
 def get_fallback_response(prompt: str) -> str:
-    """Keyword-match the user prompt to return a relevant offline agriculture response."""
     prompt_lower = prompt.lower()
-    for keyword, response in AGRICULTURE_FALLBACK_RESPONSES.items():
+    for keyword, response in FALLBACK_RESPONSES.items():
         if keyword in prompt_lower:
             return response
     return DEFAULT_FALLBACK
 
-# 1. Initialize the FastAPI app
-app = FastAPI(title="AgriGrow Intelligence API", version="1.0")
 
-# 2. Configure CORS — Allow all origins for local development & demo
+# --- 2. APP INITIALIZATION & CORS ---
+app = FastAPI(title="AgriGrow Intelligence API", version="2.0")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],       # Allow all origins
+    allow_origins=["*"],
     allow_credentials=True,
-    allow_methods=["*"],       # Allow all HTTP methods
-    allow_headers=["*"],       # Allow all headers
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
-# 3. Load the Production Artifacts globally
+
+# --- 3. MODEL LOADING ---
+BASE_DIR = os.path.dirname(__file__)
+
 ml_artifacts = {
-    "preprocessor": None,
-    "model": None,
+    "health_preprocessor": None,
+    "health_model": None,
     "rec_model": None,
     "rec_scaler": None,
     "rec_encoder": None,
     "yield_model": None,
     "yield_preprocessor": None,
-    "vision_model": None,       
-    "vision_classes": None      
+    "vision_model": None,
+    "vision_classes": None,
 }
 
-BASE_DIR = os.path.dirname(__file__)
-
-PREPROCESSOR_PATH = os.path.join(BASE_DIR, 'crop_health', 'preprocessor.pkl')
-MODEL_PATH = os.path.join(BASE_DIR, 'crop_health', 'crop_health_rf_model.pkl')
-REC_MODEL_PATH = os.path.join(BASE_DIR, 'crop_recommendation', 'crop_recommender_model.pkl')
-REC_SCALER_PATH = os.path.join(BASE_DIR, 'crop_recommendation', 'crop_scaler.pkl')
-REC_ENCODER_PATH = os.path.join(BASE_DIR, 'crop_recommendation', 'crop_label_encoder.pkl')
-YIELD_MODEL_PATH = os.path.join(BASE_DIR, 'yield_prediction', 'yield_xgboost_model.pkl')
-YIELD_PREPROCESSOR_PATH = os.path.join(BASE_DIR, 'yield_prediction', 'yield_preprocessor.pkl')
-VISION_MODEL_PATH = os.path.join(BASE_DIR, 'disease_detection', 'disease_cnn_model.h5')
-VISION_CLASSES_PATH = os.path.join(BASE_DIR, 'disease_detection', 'disease_classes.json')
+print("\n--- Loading ML Artifacts ---")
 
 try:
-    ml_artifacts["preprocessor"] = joblib.load(PREPROCESSOR_PATH)
-    ml_artifacts["model"] = joblib.load(MODEL_PATH)
-    ml_artifacts["rec_model"] = joblib.load(REC_MODEL_PATH)
-    ml_artifacts["rec_scaler"] = joblib.load(REC_SCALER_PATH)
-    ml_artifacts["rec_encoder"] = joblib.load(REC_ENCODER_PATH)
-    ml_artifacts["yield_model"] = joblib.load(YIELD_MODEL_PATH)
-    ml_artifacts["yield_preprocessor"] = joblib.load(YIELD_PREPROCESSOR_PATH)
-    ml_artifacts["vision_model"] = load_model(VISION_MODEL_PATH)
-    with open(VISION_CLASSES_PATH, 'r') as f:
-        ml_artifacts["vision_classes"] = json.load(f)
-        
-    print("✅ All ML and Deep Learning artifacts loaded successfully.")
-except FileNotFoundError as e:
-    print(f"⚠️  ML artifact file not found — predictions will be unavailable. Missing: {e}")
+    ml_artifacts["health_preprocessor"] = joblib.load(os.path.join(BASE_DIR, 'crop_health', 'models', 'preprocessor.pkl'))
+    ml_artifacts["health_model"] = joblib.load(os.path.join(BASE_DIR, 'crop_health', 'models', 'crop_health_rf_model.pkl'))
+    print("✅ Crop Health models loaded.")
 except Exception as e:
-    print(f"⚠️  Error loading ML artifacts: {e}")
+    print(f"❌ Crop Health models failed: {e}")
+
+try:
+    ml_artifacts["rec_model"] = joblib.load(os.path.join(BASE_DIR, 'crop_recommendation', 'models', 'crop_recommender_model.pkl'))
+    ml_artifacts["rec_scaler"] = joblib.load(os.path.join(BASE_DIR, 'crop_recommendation', 'models', 'crop_scaler.pkl'))
+    ml_artifacts["rec_encoder"] = joblib.load(os.path.join(BASE_DIR, 'crop_recommendation', 'models', 'crop_label_encoder.pkl'))
+    print("✅ Crop Recommendation models loaded.")
+except Exception as e:
+    print(f"❌ Crop Recommendation models failed: {e}")
+
+try:
+    ml_artifacts["yield_model"] = joblib.load(os.path.join(BASE_DIR, 'yield_prediction', 'models', 'yield_model.pkl'))
+    ml_artifacts["yield_preprocessor"] = joblib.load(os.path.join(BASE_DIR, 'yield_prediction', 'models', 'yield_preprocessor.pkl'))
+    print("✅ Yield Prediction models loaded.")
+except Exception as e:
+    print(f"❌ Yield Prediction models failed: {e}")
+
+try:
+    ml_artifacts["vision_model"] = load_model(os.path.join(BASE_DIR, 'disease_detection', 'models', 'disease_cnn_model.h5'))
+    with open(os.path.join(BASE_DIR, 'disease_detection', 'disease_classes.json'), 'r') as f:
+        ml_artifacts["vision_classes"] = json.load(f)
+    print("✅ Disease Detection models loaded.")
+except Exception as e:
+    print(f"⚠️  Disease Detection models failed (non-critical): {e}")
+
+print("--- Artifact Loading Complete ---\n")
 
 
-# 4. Pydantic Schemas
+# --- 4. PYDANTIC SCHEMAS ---
 class FarmData(BaseModel):
-    Field_Boundaries: int
-    Elevation_Data: float
-    Canopy_Coverage: float
     NDVI: float
     SAVI: float
+    EVI: float
     Chlorophyll_Content: float
     Leaf_Area_Index: float
-    Crop_Stress_Indicator: int
+    Canopy_Coverage: float
     Temperature: float
     Humidity: float
     Rainfall: float
@@ -191,205 +131,220 @@ class FarmData(BaseModel):
     Soil_Moisture: float
     Soil_pH: float
     Organic_Matter: float
-    Pest_Hotspots: int
+    Pest_Damage: float
     Weed_Coverage: float
-    Pest_Damage: int
     Crop_Growth_Stage: int
-    Expected_Yield: float
     Crop_Type: str
-    Water_Flow: float
-    Drainage_Features: int
 
 class CropRecommendationRequest(BaseModel):
-    N: float = Field(..., description="Ratio of Nitrogen content in soil")
-    P: float = Field(..., description="Ratio of Phosphorous content in soil")
-    K: float = Field(..., description="Ratio of Potassium content in soil")
+    N: float
+    P: float
+    K: float
     Temperature: float
     Humidity: float
-    Soil_pH: float = Field(..., description="Soil pH value")
+    Soil_pH: float
     Rainfall: float
 
 class YieldPredictionRequest(BaseModel):
-    Crop: str = Field(..., description="e.g., 'Wheat', 'Sugarcane', 'Cotton'")
-    Season: str = Field(..., description="e.g., 'Kharif', 'Rabi', 'Whole Year'")
-    State: str = Field(..., description="e.g., 'Punjab', 'Maharashtra'")
-    Area: float = Field(..., description="Total land area in hectares")
-    Annual_Rainfall: float = Field(..., description="Annual rainfall in mm")
-    Fertilizer: float = Field(..., description="Total fertilizer used in kg")
-    Pesticide: float = Field(..., description="Total pesticide used in kg")
+    Crop: str
+    Season: str
+    State: str
+    Area: float
+    Annual_Rainfall: float
+    Fertilizer: float
+    Pesticide: float
 
 class ChatRequest(BaseModel):
     prompt: str
 
 
-# 5. Crop Health Prediction Endpoint
+# --- 5. ENDPOINTS ---
+@app.get("/")
+def read_root():
+    loaded = [k for k, v in ml_artifacts.items() if v is not None]
+    return {"message": "AgriGrow ML Backend is live.", "models_loaded": loaded}
+
+
 @app.post("/api/predict-health")
 async def predict_crop_health(data: FarmData):
-    if ml_artifacts["preprocessor"] is None or ml_artifacts["model"] is None:
-        raise HTTPException(status_code=503, detail="ML model is not loaded.")
+    if ml_artifacts["health_preprocessor"] is None or ml_artifacts["health_model"] is None:
+        raise HTTPException(status_code=503, detail="Crop Health model not loaded.")
     try:
-        input_data = pd.DataFrame([data.model_dump()])
-        processed_input = ml_artifacts["preprocessor"].transform(input_data)
-        prediction = ml_artifacts["model"].predict(processed_input)[0]
-        status = "Healthy" if prediction == 1 else "Stressed - Action Required"
+        input_df = pd.DataFrame([data.model_dump()])
+        processed = ml_artifacts["health_preprocessor"].transform(input_df)
+        prediction = ml_artifacts["health_model"].predict(processed)[0]
+        
+        if hasattr(ml_artifacts["health_model"], 'predict_proba'):
+            proba = ml_artifacts["health_model"].predict_proba(processed)[0]
+            healthy_pct = round(float(proba[1]) * 100, 1)
+            stressed_pct = round(float(proba[0]) * 100, 1)
+        else:
+            healthy_pct, stressed_pct = 0.0, 0.0
 
-        return {"status": "success", "prediction_code": int(prediction), "farm_status": status}
+        if isinstance(prediction, str):
+            is_healthy = prediction.lower() == "healthy"
+        else:
+            is_healthy = int(prediction) == 1
+
+        status = "Healthy" if is_healthy else "Stressed"
+
+        ndvi = data.NDVI
+        if ndvi > 0.5:
+            ndvi_zone = f"healthy range (NDVI={ndvi:.2f} > 0.50)"
+        elif ndvi > 0.2:
+            ndvi_zone = f"moderate stress range (NDVI={ndvi:.2f}, threshold 0.20–0.50)"
+        else:
+            ndvi_zone = f"severe stress range (NDVI={ndvi:.2f} < 0.20)"
+
+        if data.Pest_Damage > 30:
+            concern = "Pest damage is critically high — immediate field inspection required."
+        elif data.Soil_Moisture < 20:
+            concern = "Soil moisture is critically low — irrigation needed urgently."
+        elif data.Chlorophyll_Content < 20:
+            concern = "Low chlorophyll content indicates possible nutrient deficiency."
+        else:
+            concern = "No immediate critical concerns detected."
+
+        return {
+            "status": "success",
+            "health_status": status,
+            "confidence": healthy_pct if is_healthy else stressed_pct,
+            "healthy_probability": healthy_pct,
+            "stressed_probability": stressed_pct,
+            "ndvi_interpretation": ndvi_zone,
+            "key_concern": concern,
+        }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=f"Crop Health Error: {str(e)}")
 
 
-# 6. High-Precision Crop Recommendation Endpoint
 @app.post("/api/recommend-crop")
 async def recommend_crop(data: CropRecommendationRequest):
     if ml_artifacts["rec_model"] is None:
-        raise HTTPException(status_code=503, detail="Recommender model not loaded.")
+        raise HTTPException(status_code=503, detail="Crop Recommender model not loaded.")
     try:
         features = [[data.N, data.P, data.K, data.Temperature, data.Humidity, data.Soil_pH, data.Rainfall]]
-        scaled_features = ml_artifacts["rec_scaler"].transform(features)
-        probabilities = ml_artifacts["rec_model"].predict_proba(scaled_features)[0]
-        top_3_indices = probabilities.argsort()[-3:][::-1]
-        
+        scaled = ml_artifacts["rec_scaler"].transform(features)
+        probabilities = ml_artifacts["rec_model"].predict_proba(scaled)[0]
+        top3 = probabilities.argsort()[-3:][::-1]
+
         recommendations = []
-        for idx in top_3_indices:
+        for idx in top3:
             crop_name = ml_artifacts["rec_encoder"].inverse_transform([idx])[0]
-            confidence_val = round(float(probabilities[idx]) * 100, 2)
-            recommendations.append({"crop": crop_name.capitalize(), "confidence": f"{confidence_val}%"})
-        
+            confidence = round(float(probabilities[idx]) * 100, 2)
+            recommendations.append({"crop": crop_name.capitalize(), "confidence": f"{confidence}%"})
+
         return {"status": "success", "recommendations": recommendations}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=f"Recommender Error: {str(e)}")
 
 
-# 7. Real XGBoost Yield Prediction Endpoint
 @app.post("/api/predict-yield")
 async def predict_yield(data: YieldPredictionRequest):
-    if ml_artifacts.get("yield_model") is None:
+    if ml_artifacts["yield_model"] is None:
         raise HTTPException(status_code=503, detail="Yield model not loaded.")
     try:
-        input_data = pd.DataFrame([{
-            'Crop': data.Crop.strip().title(),
-            'Season': data.Season.strip().title(),
-            'State': data.State.strip().title(),
+        input_df = pd.DataFrame([{
+            'Crop': data.Crop,
+            'Season': data.Season,
+            'State': data.State,
             'Area': data.Area,
             'Annual_Rainfall': data.Annual_Rainfall,
             'Fertilizer': data.Fertilizer,
-            'Pesticide': data.Pesticide
+            'Pesticide': data.Pesticide,
         }])
-        
-        processed_input = ml_artifacts["yield_preprocessor"].transform(input_data)
-        predicted_yield = ml_artifacts["yield_model"].predict(processed_input)[0]
-        final_yield = max(0.0, round(float(predicted_yield), 2))
-        
+        processed = ml_artifacts["yield_preprocessor"].transform(input_df)
+        raw_prediction = ml_artifacts["yield_model"].predict(processed)[0]
+        yield_per_ha = round(max(0.0, float(raw_prediction)), 2)
+        total_production = round(yield_per_ha * data.Area, 0)
+
         return {
             "status": "success",
-            "estimated_production_metric_tons": final_yield,
+            "yield_per_hectare": yield_per_ha,
+            "unit": "tonnes per hectare",
+            "total_estimated_production": total_production,
+            "total_unit": "tonnes",
+            "crop": data.Crop,
+            "state": data.State,
             "area_ha": data.Area,
-            "crop": input_data.iloc[0]['Crop'],
-            "state": input_data.iloc[0]['State'],
-            "message": f"Based on historical data for {input_data.iloc[0]['State']}, this configuration is estimated to produce {final_yield} metric tons."
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=f"Yield Model Error: {str(e)}")
 
 
-# 8. Real Deep Learning Computer Vision Endpoint
 @app.post("/api/detect-disease")
 async def detect_disease(file: UploadFile = File(...)):
-    if ml_artifacts.get("vision_model") is None:
-        raise HTTPException(status_code=503, detail="Vision AI is currently offline.")
-    if not file.content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="Uploaded file must be an image.")
-
+    if ml_artifacts["vision_model"] is None:
+        raise HTTPException(status_code=503, detail="Disease Detection model not loaded.")
     try:
         image_bytes = await file.read()
         image = Image.open(io.BytesIO(image_bytes))
         if image.mode != "RGB":
             image = image.convert("RGB")
         image = image.resize((128, 128))
-        
         img_array = img_to_array(image)
+        # MobileNetV2 pretrained weights expect inputs scaled to [-1, 1]
+        img_array = (img_array / 127.5) - 1.0
         img_array = np.expand_dims(img_array, axis=0)
-        
+
         predictions = ml_artifacts["vision_model"].predict(img_array)
-        winning_index = np.argmax(predictions[0])
-        confidence = float(predictions[0][winning_index]) * 100
-        disease_name = ml_artifacts["vision_classes"][winning_index]
-        
-        clean_name = disease_name.replace("___", " - ").replace("_", " ")
-        
+        top_idx = int(np.argmax(predictions[0]))
+        confidence = round(float(predictions[0][top_idx]) * 100, 2)
+        raw_name = ml_artifacts["vision_classes"][top_idx]
+        clean_name = raw_name.replace("___", " — ").replace("_", " ")
+
+        top3_indices = predictions[0].argsort()[-3:][::-1]
+        top3 = []
+        for i in top3_indices:
+            name = ml_artifacts["vision_classes"][i].replace("___", " — ").replace("_", " ")
+            top3.append({"disease": name, "confidence": f"{round(float(predictions[0][i])*100, 2)}%"})
+
         return {
             "status": "success",
             "filename": file.filename,
             "diagnosis": clean_name,
-            "confidence": f"{round(confidence, 2)}%",
-            "message": f"Our Vision AI is {round(confidence, 2)}% confident this is {clean_name}."
+            "confidence": f"{confidence}%",
+            "top_3_diagnoses": top3,
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Vision Processing Error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Vision AI Error: {str(e)}")
 
 
-# 9. DUAL-MODE: GenAI Agent with Offline Fallback
 @app.post("/api/chat")
-async def chat_with_agrigrow(data: ChatRequest):
-    # --- Attempt ONLINE mode (Gemini API) ---
-    if GEMINI_API_KEY:
-        try:
-            genai.configure(api_key=GEMINI_API_KEY)
-
-            models_to_try = ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-pro"]
-            response = None
+async def chat(data: ChatRequest):
+    try:
+        if GEMINI_API_KEY:
+            # The Smart List: Updated to perfectly match your available models!
+            models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"]
             last_error = ""
 
             for model_name in models_to_try:
                 try:
-                    model = genai.GenerativeModel(
+                    temp_model = genai.GenerativeModel(
                         model_name=model_name,
                         system_instruction=AGRIGROW_SYSTEM_INSTRUCTION
                     )
-                    response = model.generate_content(
-                        data.prompt,
-                        generation_config=genai.types.GenerationConfig(
-                            temperature=0.3,
-                            top_p=0.95,
-                            max_output_tokens=500,
-                        )
-                    )
-                    if response and response.text:
-                        return {
-                            "status": "success",
-                            "agent_name": "AgriGrow Intelligence",
-                            "response": response.text,
-                            "is_fallback": False
-                        }
-                except Exception as model_err:
-                    last_error = str(model_err)
-                    error_str = last_error.lower()
-                    # If it's a 404/429/500, skip to next model
-                    if any(code in error_str for code in ["404", "429", "500", "not found", "quota", "resource exhausted", "internal"]):
-                        continue
-                    # For other errors (auth, invalid key), break immediately
-                    break
-
-            # All models failed — fall through to offline mode
-            print(f"⚠️  Gemini API unavailable, using offline fallback. Last error: {last_error}")
-
-        except Exception as e:
-            print(f"⚠️  Gemini configuration error, using offline fallback: {e}")
-
-    # --- OFFLINE mode (keyword-based fallback) ---
-    fallback_reply = get_fallback_response(data.prompt)
-    return {
-        "status": "success",
-        "agent_name": "AgriGrow Intelligence",
-        "response": fallback_reply,
-        "is_fallback": True
-    }
-
-# 10. Health check endpoint
-@app.get("/")
-def read_root():
-    return {"message": "AgriGrow ML Backend is live."}
-
+                    response = temp_model.generate_content(data.prompt)
+                    
+                    return {
+                        "status": "success", 
+                        "reply": response.text, 
+                        "mode": f"gemini-ai ({model_name})"
+                    }
+                except Exception as e:
+                    last_error = str(e)
+                    if "API_KEY_INVALID" in last_error or "403" in last_error or "400" in last_error:
+                        break 
+                    continue 
+            
+            print(f"⚠️ Gemini API Error: {last_error}")
+            
+        fallback_reply = get_fallback_response(data.prompt)
+        return {"status": "fallback", "reply": fallback_reply, "mode": "offline-fallback"}
+        
+    except Exception as e:
+        fallback_reply = get_fallback_response(data.prompt)
+        return {"status": "fallback", "reply": fallback_reply, "mode": "offline-fallback", "error": str(e)}
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
