@@ -25,9 +25,16 @@ export default function CropHealth() {
   const handleSubmit = async () => {
     setLoading(true);
     setResult(null);
-    const res = await predictHealth(form);
-    setResult(res);
-    setLoading(false);
+
+    try {
+      const res = await predictHealth(form);
+      setResult(res);
+    } catch (error: any) {
+      console.error("Crop Health request failed:", error);
+      setResult({ error: error?.message || "Failed to fetch crop health data." });
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

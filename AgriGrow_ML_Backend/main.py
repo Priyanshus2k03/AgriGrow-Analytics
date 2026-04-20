@@ -26,9 +26,9 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "AIzaSyCDP2IkSZwOhOF9gQLoFUWX2p-YTm
 
 if GEMINI_API_KEY:
     genai.configure(api_key=GEMINI_API_KEY)
-    print("✅ Gemini API Key detected.")
+    print("[OK] Gemini API Key detected.")
 else:
-    print("⚠️  No GEMINI_API_KEY found — chatbot will use offline fallback mode.")
+    print("[WARNING] No GEMINI_API_KEY found - chatbot will use offline fallback mode.")
 
 AGRIGROW_SYSTEM_INSTRUCTION = """You are the AgriGrow Intelligence Assistant, an expert AI agronomist.
 Only answer questions related to agriculture, farming, crop disease, soil health, yield optimization, weather impacts on crops, and agricultural economics.
@@ -86,32 +86,33 @@ print("\n--- Loading ML Artifacts ---")
 try:
     ml_artifacts["health_preprocessor"] = joblib.load(os.path.join(BASE_DIR, 'crop_health', 'models', 'preprocessor.pkl'))
     ml_artifacts["health_model"] = joblib.load(os.path.join(BASE_DIR, 'crop_health', 'models', 'crop_health_rf_model.pkl'))
-    print("✅ Crop Health models loaded.")
+    print("[OK] Crop Health models loaded.")
 except Exception as e:
-    print(f"❌ Crop Health models failed: {e}")
+    print(f"[ERROR] Crop Health models failed: {e}")
 
 try:
     ml_artifacts["rec_model"] = joblib.load(os.path.join(BASE_DIR, 'crop_recommendation', 'models', 'crop_recommender_model.pkl'))
     ml_artifacts["rec_scaler"] = joblib.load(os.path.join(BASE_DIR, 'crop_recommendation', 'models', 'crop_scaler.pkl'))
     ml_artifacts["rec_encoder"] = joblib.load(os.path.join(BASE_DIR, 'crop_recommendation', 'models', 'crop_label_encoder.pkl'))
-    print("✅ Crop Recommendation models loaded.")
+    print("[OK] Crop Recommendation models loaded.")
 except Exception as e:
-    print(f"❌ Crop Recommendation models failed: {e}")
+    print(f"[ERROR] Crop Recommendation models failed: {e}")
 
 try:
     ml_artifacts["yield_model"] = joblib.load(os.path.join(BASE_DIR, 'yield_prediction', 'models', 'yield_model.pkl'))
     ml_artifacts["yield_preprocessor"] = joblib.load(os.path.join(BASE_DIR, 'yield_prediction', 'models', 'yield_preprocessor.pkl'))
-    print("✅ Yield Prediction models loaded.")
+    print("[OK] Yield Prediction models loaded.")
 except Exception as e:
-    print(f"❌ Yield Prediction models failed: {e}")
+    print(f"[ERROR] Yield Prediction models failed: {e}")
 
 try:
     ml_artifacts["vision_model"] = load_model(os.path.join(BASE_DIR, 'disease_detection', 'models', 'disease_cnn_model.h5'))
+    ml_artifacts["vision_model"].compile(loss='categorical_crossentropy', optimizer='adam', metrics=['accuracy'])
     with open(os.path.join(BASE_DIR, 'disease_detection', 'disease_classes.json'), 'r') as f:
         ml_artifacts["vision_classes"] = json.load(f)
-    print("✅ Disease Detection models loaded.")
+    print("[OK] Disease Detection models loaded.")
 except Exception as e:
-    print(f"⚠️  Disease Detection models failed (non-critical): {e}")
+    print(f"[WARNING] Disease Detection models failed (non-critical): {e}")
 
 print("--- Artifact Loading Complete ---\n")
 
@@ -170,7 +171,17 @@ async def predict_crop_health(data: FarmData):
     if ml_artifacts["health_preprocessor"] is None or ml_artifacts["health_model"] is None:
         raise HTTPException(status_code=503, detail="Crop Health model not loaded.")
     try:
-        input_df = pd.DataFrame([data.model_dump()])
+        # The model was trained with: N, P, K, pH, Temperature, Humidity
+        # We need to map our features to these expected features
+        input_df = pd.DataFrame([{
+            'N': max(10, (data.NDVI + 1) * 50),  # Estimate N from NDVI (0-100)
+            'P': max(10, (data.SAVI + 1) * 40),  # Estimate P from SAVI (0-80)  
+            'K': max(10, (data.EVI + 1) * 50),   # Estimate K from EVI (0-100)
+            'pH': data.Soil_pH,                   # Use Soil_pH directly
+            'Temperature': data.Temperature,      # Use directly
+            'Humidity': data.Humidity             # Use directly
+        }])
+        
         processed = ml_artifacts["health_preprocessor"].transform(input_df)
         prediction = ml_artifacts["health_model"].predict(processed)[0]
         
@@ -281,13 +292,40 @@ async def detect_disease(file: UploadFile = File(...)):
         image = Image.open(io.BytesIO(image_bytes))
         if image.mode != "RGB":
             image = image.convert("RGB")
-        image = image.resize((128, 128))
+
+        model_input_shape = ml_artifacts["vision_model"].input_shape
+        if isinstance(model_input_shape, tuple) and len(model_input_shape) >= 4:
+            target_size = (model_input_shape[1], model_input_shape[2])
+        else:
+            target_size = (224, 224)
+
+        image = image.resize(target_size)
         img_array = img_to_array(image)
-        # MobileNetV2 pretrained weights expect inputs scaled to [-1, 1]
-        img_array = (img_array / 127.5) - 1.0
+        # Normalize to [0, 1] instead of [-1, 1] for better compatibility
+        img_array = img_array / 255.0
         img_array = np.expand_dims(img_array, axis=0)
 
-        predictions = ml_artifacts["vision_model"].predict(img_array)
+        # Get predictions with verbose output for debugging
+        predictions = ml_artifacts["vision_model"].predict(img_array, verbose=0)
+        
+        # Debug output
+        print(f"[DEBUG] Predictions for {file.filename}:")
+        print(f"  Shape: {predictions.shape}, Min: {np.min(predictions[0]):.6f}, Max: {np.max(predictions[0]):.6f}")
+        print(f"  Mean: {np.mean(predictions[0]):.6f}, Std: {np.std(predictions[0]):.6f}")
+        
+        # Check if predictions are uniform (sign of a broken/untrained model)
+        prediction_std = np.std(predictions[0])
+        if prediction_std < 0.001:
+            print(f"[WARNING] Model predictions are nearly uniform (std={prediction_std:.6f}) - model may be untrained!")
+        
+        # Get top 5 predictions
+        top_5_indices = np.argsort(predictions[0])[-5:][::-1]
+        print(f"  Top 5 classes:")
+        for i, idx in enumerate(top_5_indices, 1):
+            prob = predictions[0][idx] * 100
+            class_name = ml_artifacts["vision_classes"][idx]
+            print(f"    {i}. {class_name}: {prob:.2f}%")
+        
         top_idx = int(np.argmax(predictions[0]))
         confidence = round(float(predictions[0][top_idx]) * 100, 2)
         raw_name = ml_artifacts["vision_classes"][top_idx]
@@ -307,6 +345,9 @@ async def detect_disease(file: UploadFile = File(...)):
             "top_3_diagnoses": top3,
         }
     except Exception as e:
+        print(f"[ERROR] Disease detection failed: {str(e)}")
+        import traceback
+        traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Vision AI Error: {str(e)}")
 
 
@@ -347,4 +388,11 @@ async def chat(data: ChatRequest):
         return {"status": "fallback", "reply": fallback_reply, "mode": "offline-fallback", "error": str(e)}
 
 if __name__ == "__main__":
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    port = int(os.getenv("API_PORT", "8001"))
+    uvicorn.run(
+        "main:app",
+        host="0.0.0.0",
+        port=port,
+        reload=False,
+        log_level="info"
+    )
